@@ -247,6 +247,34 @@ function load(it, a, b){
     (b.uncertain||[]).forEach(u=>{ if(!it.dimNote && it.meta[u.row] && b.rows[u.row] && b.rows[u.row][u.col] && same(b.rows[u.row][u.col], a.rows[u.row][u.col])) addUnc(it,u); });
   }
   (a.uncertain||[]).forEach(u=>addUnc(it,u));
+  footerTotals(it);
+}
+// AI đôi khi để "Tổng bao buồng: 220" ở chân bảng → đưa về thành dòng trong bảng để còn đối chiếu
+function footerTotals(it){
+  if(!it.rows.length) return;
+  const rx = /^(.*?(t[ổo]ng|c[ộo]ng)[^:：]*?)\s*[:：]?\s*(\(?-?[\d][\d.,\s]*\)?)\s*$/i;
+  const nC = it.rows[0].length, keep = [], {totColHdr, seqCol, heads, H} = shape(it);
+  const tcs = totColHdr.map((t,c)=>t?c:-1).filter(c=>c>=0);
+  let numC = -1; for(let c=nC-1;c>=0;c--) if(!seqCol[c] && !EXCL.test(heads[c]) && it.rows.some((r,ri)=>ri>=H && isNum(r[c]))){ numC = c; break; }
+  const seen = {};
+  for(const line of it.footer){
+    const m = line.normalize('NFC').match(rx), v = m && parseInput(m[3]);
+    if(!m || !isNum(v) || (tcs.length===0 && numC<0)){ keep.push(line); continue; }
+    const lab = m[1].trim(), key = lab.toLowerCase();
+    const k = seen[key] = (seen[key]===undefined ? 0 : seen[key]+1);
+    const grand = /c[ắa]t b[ắa]p\s*\/|t[ổo]ng c[ộo]ng/i.test(lab) && k===0 && Object.keys(seen).length>1;
+    const tc = tcs.length ? tcs[grand ? 0 : Math.min(k, tcs.length-1)] : numC;
+    let lc = 0; for(let c=tc-1;c>=0;c--) if(totColHdr[c]){ lc = c+1; break; }
+    // dòng có sẵn cùng tên trong bảng, ô tổng còn trống → điền vào đó
+    let r = it.rows.findIndex((row,ri)=>ri>=H && row.slice(lc,tc).some(x=>x && x.normalize('NFC').toLowerCase().replace(/[:：]\s*$/,'')===key.replace(/[:：]\s*$/,'')) && row[tc]==='');
+    if(r<0){
+      r = it.rows.findIndex((row,ri)=>ri>=H && row.some(x=>x && x.normalize('NFC').toLowerCase().replace(/[:：]\s*$/,'')===key.replace(/[:：]\s*$/,'')) && row.slice(lc,tc+1).every(x=>x===''));
+      if(r<0){ it.rows.push(Array(nC).fill('')); it.meta.push(Array(nC).fill(0).map(()=>({}))); r = it.rows.length-1; }
+      it.rows[r][lc] = lab;
+    }
+    it.rows[r][tc] = v;
+  }
+  it.footer = keep;
 }
 function addUnc(it,u){
   const m = it.meta[u.row] && it.meta[u.row][u.col]; if(!m) return;
@@ -386,7 +414,7 @@ function analyze(it){
         const blk = [[leafA,'cột TỔNG '+colName(bc)+' các dòng phía trên',bc],[leafB,'cột TỔNG '+colName(bc),bc]].filter(x=>cnt(x[0],bc)>0);
         cands = sparse ? blk.concat(cands) : cands.concat(blk);
       }
-      if(prevT.length && allPrevTot) cands.push([null,'các số tổng phía trên',-1]);
+      if(prevT.length && allPrevTot){ const g = [null,'các số tổng phía trên',-1]; if(!between.some(x=>hasNum(x))) cands.unshift(g); else cands.push(g); }
       const sum = x => x[2]<0 ? allPrevTot : S(x[0],x[2]);
       if(!cands.length) continue;
       const hit = cands.find(x=>Math.abs(sum(x)-v)<=tol(v));
