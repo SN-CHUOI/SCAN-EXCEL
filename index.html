@@ -88,7 +88,7 @@ details summary{cursor:pointer;font-weight:600}
     <div class="row" style="margin-top:12px">
       <button class="pri" id="readAll" disabled>Đọc các ảnh chưa đọc</button>
       <button id="dl" disabled>⬇ Tải Excel</button>
-      <label class="ck"><input type="checkbox" id="twice" checked> Đọc kỹ 2 lần rồi so sánh (chính xác hơn, chậm hơn)</label>
+      <label class="ck"><input type="checkbox" id="twice"> Đọc kỹ 2 lần rồi so sánh (cho ảnh khó; tốn gấp đôi lượt miễn phí)</label>
       <label class="ck"><input type="checkbox" id="paint" checked> Tô màu ô cần xem lại trong file Excel</label>
     </div>
     <div class="chips" id="chips"></div>
@@ -230,7 +230,7 @@ async function readAll(){
 
 /* ---------- nạp kết quả, so 2 lần đọc ---------- */
 function load(it, a, b){
-  it.model = a.model; it.title = a.title||[]; it.footer = a.footer||[]; it.hdr = a.headerRowCount||0; it.notes = a.notes||'';
+  it.model = a.model; it.lite = !!(a.lite || (b && b.lite)); it.title = a.title||[]; it.footer = a.footer||[]; it.hdr = a.headerRowCount||0; it.notes = a.notes||'';
   it.rows = a.rows.map(r=>r.slice());
   it.meta = it.rows.map(r=>r.map(()=>({})));
   it.dimNote = '';
@@ -427,6 +427,7 @@ function showStatus(){
   if(it.st==='busy') h = `<div class="msg">${esc(it.msg)}. Ảnh khó/bảng dài có thể mất 1–2 phút, đừng đóng trang.</div>`;
   else if(it.st==='err') h = `<div class="msg err">${esc(it.msg)}</div>`;
   else if(it.st==='new') h = `<div class="msg">Ảnh chưa đọc. Xoay cho thẳng nếu cần, rồi bấm “Đọc các ảnh chưa đọc”.</div>`;
+  if(it.rows && it.lite) h += `<div class="msg">Ảnh này được đọc bằng loại nhẹ (Flash-Lite) vì loại chính đã hết lượt miễn phí. Loại nhẹ dễ đọc sai chữ mờ/viết tay hơn: hãy so kỹ với ảnh gốc, hoặc bấm “Đọc lại ảnh này” sau khi lượt được làm mới.</div>`;
   if(it.rows && it.notes) h += `<div class="msg">Ghi chú của AI: ${esc(it.notes)}</div>`;
   if(it.rows && it.dimNote) h += `<div class="msg err">${esc(it.dimNote)}</div>`;
   $('#status').innerHTML = h;

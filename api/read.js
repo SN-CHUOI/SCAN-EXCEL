@@ -51,9 +51,17 @@ const PREFS = [
   /^gemini-2\.0-flash$/,
 ];
 
+// Loại nhẹ, nhiều lượt miễn phí hơn: chỉ dùng khi loại chính hết lượt.
+const LITE = [
+  /^gemini-3(\.\d+)?-flash-lite(-preview)?$/,
+  /^gemini-2\.5-flash-lite$/,
+  /^gemini-3(\.\d+)?-flash-lite/,
+  /^gemini-2\.5-flash-lite/,
+];
+const isLite = (m) => /lite/i.test(m);
+
 let modelCache = null;
 async function candidateModels(key) {
-  if (process.env.GEMINI_MODEL) return [process.env.GEMINI_MODEL];
   if (modelCache) return modelCache;
   let names = [];
   try {
@@ -65,10 +73,17 @@ async function candidateModels(key) {
         .map((m) => m.name.replace(/^models\//, ''));
     }
   } catch (e) { /* bỏ qua, dùng danh sách mặc định */ }
-  const picked = [];
-  for (const re of PREFS) for (const n of names) if (re.test(n) && !picked.includes(n)) picked.push(n);
-  for (const n of ['gemini-2.5-flash', 'gemini-2.0-flash']) if (!picked.includes(n)) picked.push(n);
-  modelCache = picked.slice(0, 4);
+  let main = [];
+  if (process.env.GEMINI_MODEL) main = [process.env.GEMINI_MODEL];
+  else {
+    for (const re of PREFS) for (const n of names) if (re.test(n) && !main.includes(n)) main.push(n);
+    for (const n of ['gemini-2.5-flash', 'gemini-2.0-flash']) if (!main.includes(n)) main.push(n);
+    main = main.slice(0, 3);
+  }
+  const lite = [];
+  for (const re of LITE) for (const n of names) if (re.test(n) && !lite.includes(n)) lite.push(n);
+  if (!lite.includes('gemini-2.5-flash-lite')) lite.push('gemini-2.5-flash-lite');
+  modelCache = main.concat(lite.slice(0, 2).filter((n) => !main.includes(n)));
   return modelCache;
 }
 
@@ -157,26 +172,27 @@ module.exports = async (req, res) => {
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) return res.status(400).json({ error: 'Chỉ nhận ảnh JPG/PNG/WEBP' });
 
   const models = await candidateModels(key);
-  let last = null;
+  let last = null, hit429 = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const out = await callModel(key, model, mime, image, pass === 2 ? 2 : 1);
-        return res.status(200).json({ ...out, model });
+        return res.status(200).json({ ...out, model, lite: isLite(model), fallback: hit429 });
       } catch (e) {
         last = e;
         if (e.final) return res.status(e.status || 500).json({ error: e.message });
         const m = String(e.message || '');
         if (e.status === 503 || e.status === 500) { await sleep(2500); continue; } // quá tải: thử lại 1 lần
-        if (e.status === 429 && !/limit:\s*0\b/.test(m)) {
-          return res.status(429).json({ error: 'Đã hết lượt miễn phí tạm thời của Gemini. Đợi khoảng 1 phút rồi bấm đọc lại (nếu vẫn lỗi: đã hết lượt trong ngày, thử lại ngày mai).' });
-        }
         if (e.status === 400 && /api key|API_KEY/i.test(m)) {
           return res.status(500).json({ error: 'Khóa Gemini không hợp lệ. Người quản trị cần kiểm tra lại GEMINI_API_KEY trên Vercel.' });
         }
-        break; // model không dùng được (404, hạn mức 0...) → thử model kế tiếp
+        if (e.status === 429) hit429 = true; // hết lượt model này → thử model kế tiếp (cuối danh sách là Flash-Lite)
+        break; // model không dùng được (404, hết lượt...) → thử model kế tiếp
       }
     }
+  }
+  if (hit429) {
+    return res.status(429).json({ error: 'Đã hết lượt miễn phí của Gemini (cả loại chính lẫn loại nhẹ). Đợi khoảng 1 phút rồi bấm đọc lại; nếu vẫn lỗi là đã hết lượt trong ngày, lượt mới có lại khoảng 14–15 giờ chiều (giờ Việt Nam).' });
   }
   return res.status((last && last.status) || 500).json({ error: 'Không đọc được ảnh: ' + ((last && last.message) || 'lỗi không rõ').slice(0, 300) });
 };
