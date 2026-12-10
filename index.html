@@ -48,6 +48,7 @@ td.h{background:#f3f6f4;font-weight:600;white-space:normal;min-width:70px}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.tot td{font-weight:700}
 td.ok{background:var(--ok)}td.unc{background:var(--unc)}td.diff{background:var(--diff)}td.bad{background:var(--bad);color:#7a160b}
+td.calc{background:#dfeaff;color:#1747a6;font-style:italic}
 td.sel{box-shadow:inset 0 0 0 2px var(--brand)}
 td.flash{animation:fl 1.2s}
 @keyframes fl{0%,60%{box-shadow:inset 0 0 0 3px #f0a500}}
@@ -121,6 +122,7 @@ details summary{cursor:pointer;font-weight:600}
             <span><i style="background:var(--diff)"></i>2 lần đọc khác nhau</span>
             <span><i style="background:var(--unc)"></i>AI không chắc chắn</span>
             <span><i style="background:var(--ok)"></i>Ô tổng đã khớp</span>
+            <span><i style="background:#dfeaff"></i>Máy tự tính (trên phiếu bỏ trống)</span>
           </div>
           <div class="sum" id="sum"></div>
           <div class="issues" id="issues"></div>
@@ -259,13 +261,85 @@ const EXCL = /\bstt\b|^tt\b|đ[ơo]n gi[áa]|t[ỷy] l[ệe]|%|đvt|đơn vị|\
 const QTY = /s[ốo] l[ưươ]ợ?ng|^sl\b|kh[ốo]i l[ưươ]ợ?ng|^kl\b/i, PRICE = /đ[ơo]n gi[áa]/i, AMT = /th[àa]nh ti[ềe]n|gi[áa] tr[ịi]|s[ốo] ti[ềe]n/i;
 const tol = (v, rel) => Math.max(Math.abs(v) % 1 || 0 ? 0.05 : 1, Math.abs(v)*(rel||1e-7));
 
+const TOTSTART = /^\s*(t[ổo]ng|c[ộo]ng|total)/i;
+const range = (a,b) => { const o=[]; for(let i=a;i<b;i++) o.push(i); return o; };
+// nhận dạng bố cục bảng: dòng tổng, cột tổng, cột số thứ tự…
+function shape(it){
+  const R = it.rows, H = Math.min(it.hdr, R.length), nR = R.length, nC = (R[0]||[]).length;
+  const heads = [...Array(nC)].map((_,c)=>R.slice(0,H).map(r=>r[c]).filter(Boolean).join(' ').normalize('NFC'));
+  const hasNum = r => R[r].some(isNum);
+  const totLbl = [...Array(nR)].map((_,r)=> r>=H && R[r].some(v=>v && !isNum(v) && TOTSTART.test(v.normalize('NFC'))));
+  const seqCol = [...Array(nC)].map((_,c)=>{
+    const vs = []; for(let r=H;r<nR;r++) if(!totLbl[r] && isNum(R[r][c])) vs.push(val(R[r][c]));
+    if(vs.length<4) return false;
+    let k=0; for(let i=1;i<vs.length;i++) if(vs[i]===vs[i-1]+1) k++;
+    return k >= 0.7*(vs.length-1);
+  });
+  const totColHdr = [...Array(nC)].map((_,c)=> H>0 && TOT.test(heads[c]) && !seqCol[c] && !EXCL.test(heads[c]));
+  return {R,H,nR,nC,heads,hasNum,totLbl,seqCol,totColHdr};
+}
+// ô tổng trên phiếu bỏ trống → máy tự tính (đánh dấu calc, xuất Excel thành công thức)
+function autoFill(it){
+  const R = it.rows, M = it.meta; it.fills = {};
+  R.forEach((row,r)=>row.forEach((v,c)=>{ if(M[r][c] && M[r][c].calc){ R[r][c]=''; M[r][c]={}; } }));
+  const {H,nR,nC,heads,hasNum,totLbl,seqCol,totColHdr} = shape(it);
+  const put = (r,c,v,cells) => { R[r][c] = String(Math.round(v*1e6)/1e6); M[r][c] = {calc:true}; it.fills[r+','+c] = cells; };
+  const free = (r,c) => R[r][c]==='' && M[r][c].other===undefined;
+  const partCol = c => !seqCol[c] && !EXCL.test(heads[c]) && !totColHdr[c];
+  // 1. cột TỔNG: cộng ngang các cột số trong cùng khối
+  for(let tc=0;tc<nC;tc++) if(totColHdr[tc]){
+    let pc = tc-1; while(pc>=0 && !totColHdr[pc]) pc--;
+    const parts = range(pc+1,tc).filter(c=>partCol(c) && R.some((row,ri)=>ri>=H && isNum(row[c])));
+    for(let r=H;r<nR;r++){
+      if(totLbl[r] || !free(r,tc)) continue;
+      const cs = parts.filter(c=>isNum(R[r][c])); if(!cs.length) continue;
+      put(r, tc, cs.reduce((s,c)=>s+val(R[r][c]),0), parts.map(c=>[r,c]));
+    }
+  }
+  // 2. dòng Tổng / Cộng: cộng dọc các dòng phía trên
+  const sumCols = [...Array(nC)].map((_,c)=> !seqCol[c] && !EXCL.test(heads[c]));
+  const anyTotWithNum = range(H,nR).some(r=>totLbl[r] && hasNum(r));
+  const nTot = totColHdr.filter(Boolean).length;
+  let lastBlank = -9; it.fillNote = '';
+  for(let r=H;r<nR;r++) if(totLbl[r]){
+    const had = hasNum(r);
+    if(!had && anyTotWithNum) continue; // vd "Tổng cắt bắp:" để trống khi phiếu đã ghi "Tổng bao buồng"
+    if(!had && lastBlank===r-1){ // 2 dòng tổng trống liền nhau (vd Tổng cắt bắp / Tổng bao buồng): chỉ tính vào dòng đầu
+      it.fillNote = 'Phiếu có 2 dòng tổng bỏ trống liền nhau (dòng '+r+' và '+(r+1)+'): máy chỉ tính vào dòng '+r+'. Nếu số này thuộc dòng '+(r+1)+' thì chép sang.';
+      continue;
+    }
+    if(!had) lastBlank = r;
+    if(had && nTot && R[r].filter(isNum).length<=2) continue; // dòng kiểu "Tổng bao buồng: 220" đã có số: giữ nguyên
+    let p = r-1; while(p>=H && !(totLbl[p] && hasNum(p))) p--;
+    let rows = range(p+1,r).filter(x=>!totLbl[x]);
+    // bảng có dòng nhóm (A, B / I, II…): chỉ cộng các dòng nhóm cấp cao nhất để khỏi cộng trùng
+    const mk = x => { if(!hasNum(x)) return -1; const f = (R[x].find(v=>v)||'').trim();
+      return /^[A-H]([.)]|[.)]?\s|$)/.test(f) ? 0 : /^[IVXL]+([.)]|[.)]?\s|$)/.test(f) ? 1 : -1; };
+    const lv = rows.map(mk).filter(x=>x>=0);
+    if(lv.length){ const top = Math.min(...lv); rows = rows.filter(x=>mk(x)===top); }
+    const prevT = range(H,r).filter(x=>totLbl[x] && hasNum(x));
+    if(rows.some(x=>R[x].some((v,c)=>sumCols[c] && isNum(v)))){
+      for(let c=0;c<nC;c++){
+        if(!sumCols[c] || !free(r,c)) continue;
+        const rs = rows.filter(x=>isNum(R[x][c])); if(!rs.length) continue;
+        put(r, c, rs.reduce((s,x)=>s+val(R[x][c]),0), (lv.length ? rs : rows).map(x=>[x,c]));
+      }
+    } else if(prevT.length && !had){
+      // dòng tổng cộng cuối phiếu: cộng các dòng tổng phía trên
+      const cells = []; prevT.forEach(x=>R[x].forEach((v,c)=>{ if(isNum(v) && sumCols[c] && (nTot<2 || totColHdr[c])) cells.push([x,c]); }));
+      if(!cells.length) continue;
+      if(nTot>=2){ const c = totColHdr.indexOf(true); if(free(r,c)) put(r, c, cells.reduce((s,[x,y])=>s+val(R[x][y]),0), cells); }
+      else for(let c=0;c<nC;c++){ const cs = cells.filter(([x,y])=>y===c); if(cs.length && free(r,c)) put(r, c, cs.reduce((s,[x,y])=>s+val(R[x][y]),0), cs); }
+    }
+  }
+}
+
 function analyze(it){
   const R = it.rows, H = Math.min(it.hdr, R.length), nR = R.length, nC = (R[0]||[]).length;
   const flags = R.map(r=>r.map(()=>null)), issues = [];
   const heads = [...Array(nC)].map((_,c)=>R.slice(0,H).map(r=>r[c]).filter(Boolean).join(' ').normalize('NFC'));
   const label = r => R[r].filter(v=>v && !isNum(v)).join(' ').normalize('NFC');
   const hasNum = r => R[r].some(isNum);
-  const TOTSTART = /^\s*(t[ổo]ng|c[ộo]ng|total)/i;
   const totRow = [...Array(nR)].map((_,r)=> r>=H && R[r].some(v=>v && !isNum(v) && TOTSTART.test(v.normalize('NFC'))) && hasNum(r));
   const lvl = [...Array(nR)].map((_,r)=>{
     if(r<H || totRow[r] || !hasNum(r)) return -1;
@@ -375,6 +449,7 @@ function analyze(it){
   // gom kết quả; nhóm nào sai gần như toàn bộ thì có lẽ không phải phép cộng → chỉ báo thông tin
   let nOk=0, nBad=0;
   for(const g of groups){
+    g.res = g.res.filter(x=>!it.meta[x.r][x.c].calc);
     const bad = g.res.filter(x=>!x.ok), good = g.res.filter(x=>x.ok);
     const soft = g.kind!=='col' && bad.length>=2 && good.length===0;
     if(soft){
@@ -416,7 +491,9 @@ function analyze(it){
     if(m.unc){ nUnc++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'unc', tip:'AI không chắc: '+m.unc.join('; ')};
       issues.push({lv:'unc', text:'Ô '+ref(it,r,c)+' "'+fmt(v)+'": AI không chắc chắn'+(m.unc.length?' ('+m.unc.join('; ')+')':''), cells:[[r,c]], fixes:(m.alts||[]).map(a=>({r,c,v:a,lab:'Dùng "'+fmt(a)+'"'}))}); }
   }));
-  return {flags, issues, nOk, nBad, nDiff, nUnc, totRow};
+  if(it.fillNote) issues.unshift({lv:"info", text:it.fillNote, cells:[]});
+  let nCalc = 0; R.forEach((row,r)=>row.forEach((v,c)=>{ if(it.meta[r][c].calc){ nCalc++; flags[r][c] = {cls:"calc", tip:"Máy tự tính (trên phiếu bỏ trống)"}; } }));
+  return {flags, issues, nOk, nBad, nDiff, nUnc, nCalc, totRow};
 }
 // thử các giá trị thay thế (lần đọc 2 / gợi ý của AI) xem có làm phép tính khớp không
 function findFixes(it, x, diff){
@@ -469,7 +546,7 @@ function showStatus(){
   $('#reread').disabled = it.st==='busy';
 }
 function drawTable(){
-  const it = items[act], R = it.rows, A = it.an = analyze(it), nC = (R[0]||[]).length;
+  const it = items[act]; autoFill(it); const R = it.rows, A = it.an = analyze(it), nC = (R[0]||[]).length;
   let h = '<thead><tr><th class="rn"></th>' + [...Array(nC)].map((_,c)=>`<th>${colName(c)}</th>`).join('') + '</tr></thead><tbody>';
   R.forEach((row,r)=>{
     h += `<tr class="${A.totRow[r]?'tot':''}"><td class="rn">${r+1}</td>` + row.map((v,c)=>{
@@ -478,7 +555,7 @@ function drawTable(){
     }).join('') + '</tr>';
   });
   $('#tbl').innerHTML = h + '</tbody>';
-  const parts = [`✔ ${A.nOk} phép tính khớp`, `✖ ${A.nBad} chỗ không khớp`, `${A.nDiff} ô hai lần đọc khác nhau`, `${A.nUnc} ô AI không chắc`];
+  const parts = [`✔ ${A.nOk} phép tính khớp`, `✖ ${A.nBad} chỗ không khớp`, `${A.nDiff} ô hai lần đọc khác nhau`, `${A.nUnc} ô AI không chắc`].concat(A.nCalc ? [`${A.nCalc} ô tổng máy tự tính`] : []);
   $('#sum').textContent = parts.join(' · ');
   const ico = {bad:'✖',diff:'≠',unc:'?',info:'i'};
   $('#issues').innerHTML = A.issues.length ? A.issues.map((x,k)=>`<div class="iss ${x.lv}" data-k="${k}"><span class="ic">${ico[x.lv]}</span><span>${esc(x.text)}</span>${(x.fixes||[]).map((f,j)=>`<button data-k="${k}" data-j="${j}">${esc(f.lab)}</button>`).join('')}</div>`).join('')
@@ -555,10 +632,10 @@ document.querySelector('.tools').onclick = e => {
 $('#dl').onclick = async () => {
   if(!window.ExcelJS){ alert0('Chưa tải xong thư viện Excel, thử lại sau vài giây.'); return; }
   const wb = new ExcelJS.Workbook(), used = new Set(), paint = $('#paint').checked;
-  const FILL = {bad:'FFFFC7CE', diff:'FFFFE2BF', unc:'FFFFF4B0'};
+  const FILL = {bad:'FFFFC7CE', diff:'FFFFE2BF', unc:'FFFFF4B0', calc:'FFDFEAFF'};
   for(const it of items){
     if(!it.rows) continue;
-    const an = analyze(it);
+    autoFill(it); const an = analyze(it);
     let nm = it.name.replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,28).trim() || 'Sheet', k = 1, base = nm;
     while(used.has(nm.toLowerCase())) nm = base.slice(0,25)+' ('+(++k)+')';
     used.add(nm.toLowerCase());
@@ -570,11 +647,21 @@ $('#dl').onclick = async () => {
     const top = y;
     R.forEach((row,r)=>{ row.forEach((v,c)=>{
       const cell = ws.getCell(top+r, c+1);
-      if(isNum(v)){ cell.value = val(v); const d = (v.split('.')[1]||'').length; cell.numFmt = '#,##0' + (d ? '.'+'0'.repeat(Math.min(d,6)) : ''); }
+      const src = it.meta[r][c].calc && it.fills && it.fills[r+','+c];
+      if(src){
+        // ô máy tự tính → công thức Excel, sửa số nguồn trong Excel thì tổng tự cập nhật
+        const X = ([a,b]) => colName(b)+(top+a);
+        const sc = src.every(p=>p[1]===src[0][1]) && src.every((p,i)=>!i || p[0]===src[i-1][0]+1);
+        const sr = src.every(p=>p[0]===src[0][0]) && src.every((p,i)=>!i || p[1]===src[i-1][1]+1);
+        const formula = src.length>1 && (sc||sr) ? 'SUM('+X(src[0])+':'+X(src[src.length-1])+')' : src.map(X).join('+');
+        cell.value = {formula, result: val(v)}; cell.numFmt = Number.isInteger(val(v)) ? '#,##0' : '#,##0.00';
+        cell.font = {italic:true, color:{argb:'FF1747A6'}, bold: !!an.totRow[r]};
+      }
+      else if(isNum(v)){ cell.value = val(v); const d = (v.split('.')[1]||'').length; cell.numFmt = '#,##0' + (d ? '.'+'0'.repeat(Math.min(d,6)) : ''); }
       else cell.value = v;
       cell.border = border;
       if(r<H){ cell.font = {bold:true}; cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFE7ECE9'}}; }
-      else if(an.totRow[r]) cell.font = {bold:true};
+      else if(an.totRow[r] && !src) cell.font = {bold:true};
       const f = an.flags[r][c];
       if(paint && f && FILL[f.cls]){ cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:FILL[f.cls]}}; cell.note = f.tip; }
     }); });
