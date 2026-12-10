@@ -239,7 +239,7 @@ function load(it, a, b){
     if(b.rows.length===a.rows.length && (b.rows[0]||[]).length===(a.rows[0]||[]).length){
       a.rows.forEach((r,ri)=>r.forEach((v,ci)=>{ const w=b.rows[ri][ci]; if(!same(v,w)) it.meta[ri][ci].other = w; }));
     } else it.dimNote = 'Hai lần đọc ra số dòng/cột khác nhau ('+a.rows.length+'×'+(a.rows[0]||[]).length+' và '+b.rows.length+'×'+(b.rows[0]||[]).length+'), chỉ dùng lần 1. Hãy so kỹ với ảnh xem có thiếu/thừa dòng không.';
-    (b.uncertain||[]).forEach(u=>{ if(!it.dimNote && it.meta[u.row]) addUnc(it,u); });
+    (b.uncertain||[]).forEach(u=>{ if(!it.dimNote && it.meta[u.row] && b.rows[u.row] && b.rows[u.row][u.col] && same(b.rows[u.row][u.col], a.rows[u.row][u.col])) addUnc(it,u); });
   }
   (a.uncertain||[]).forEach(u=>addUnc(it,u));
 }
@@ -344,7 +344,7 @@ function analyze(it){
     const P1 = range(pc+1,tc).filter(c=>numCols[c]), P2 = range(0,tc).filter(c=>numCols[c] && !totCols[c]), P3 = range(0,tc).filter(c=>totCols[c]), P4 = range(0,tc).filter(c=>numCols[c] && AMT.test(heads[c]) && !totCols[c]);
     const RS = (r,cols) => cols.reduce((s,c)=>s+(val(R[r][c])||0),0), RC = (r,cols)=>cols.filter(c=>isNum(R[r][c])).length;
     for(let r=H;r<nR;r++){
-      if(!isNum(R[r][tc])) continue;
+      if(!isNum(R[r][tc]) || (totRow[r] && R[r].filter(isNum).length<=2)) continue;
       const v = val(R[r][tc]);
       const cands = [[P1,'các cột bên trái'],[P4,'các cột thành tiền'],[P2,'tất cả cột số bên trái'],[P3,'các cột tổng trước']].filter(x=>x[0].length && RC(r,x[0])>0);
       if(!cands.length) continue;
@@ -394,9 +394,21 @@ function analyze(it){
   }
   // ô 2 lần đọc khác nhau / không chắc
   let nDiff=0, nUnc=0;
+  // dòng mà 2 lần đọc ra cùng các con số nhưng xếp vào cột khác nhau → gom thành 1 mục
+  const shifted = new Set();
+  R.forEach((row,r)=>{
+    const dc = row.map((v,c)=>c).filter(c=>!it.meta[r][c].done && it.meta[r][c].other!==undefined);
+    if(dc.length<2) return;
+    const a = dc.map(c=>row[c]).filter(Boolean).sort().join(','), b = dc.map(c=>it.meta[r][c].other).filter(Boolean).sort().join(',');
+    if(a!==b) return;
+    dc.forEach(c=>{ shifted.add(r+','+c); nDiff++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'diff', tip:'Lần 2 xếp ô này: "'+fmt(it.meta[r][c].other)+'"'}; });
+    const show = arr => dc.map((c,i)=>colName(c)+'='+(arr[i]===''?'trống':fmt(arr[i]))).join(', ');
+    issues.push({lv:'diff', text:'Dòng '+(r+1)+': hai lần đọc ra cùng các số nhưng xếp vào cột khác nhau. Lần 1: '+show(dc.map(c=>row[c]))+'. Lần 2: '+show(dc.map(c=>it.meta[r][c].other))+'. So với ảnh xem số nằm cột nào.', cells:[[r,dc[0]]],
+      fixes:[{r, c:dc[0], cells:dc.map(c=>[r,c,it.meta[r][c].other]), lab:'Dùng cách xếp lần 2'}]});
+  });
   R.forEach((row,r)=>row.forEach((v,c)=>{
     const m = it.meta[r][c]; if(m.done) return;
-    if(m.other!==undefined){ nDiff++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'diff', tip:'Lần 2 đọc: "'+fmt(m.other)+'"'};
+    if(m.other!==undefined && !shifted.has(r+','+c)){ nDiff++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'diff', tip:'Lần 2 đọc: "'+fmt(m.other)+'"'};
       issues.push({lv:'diff', text:'Ô '+ref(it,r,c)+': lần 1 đọc "'+fmt(v)+'", lần 2 đọc "'+fmt(m.other)+'"', cells:[[r,c]], fixes:[{r,c,v:m.other,lab:'Dùng "'+fmt(m.other)+'"'}]}); }
     if(m.unc){ nUnc++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'unc', tip:'AI không chắc: '+m.unc.join('; ')};
       issues.push({lv:'unc', text:'Ô '+ref(it,r,c)+' "'+fmt(v)+'": AI không chắc chắn'+(m.unc.length?' ('+m.unc.join('; ')+')':''), cells:[[r,c]], fixes:(m.alts||[]).map(a=>({r,c,v:a,lab:'Dùng "'+fmt(a)+'"'}))}); }
@@ -415,7 +427,7 @@ function findFixes(it, x, diff){
     else { const ne = exp + (val(a) - (val(R[r][c])||0)); ok = Math.abs(ne - val(R[x.r][x.c])) <= tol(ne); }
     if(ok) out.push({r,c,v:a,lab:'Sửa ô '+ref(it,r,c)+' thành '+fmt(a)+' → khớp'});
   }
-  return out.slice(0,3);
+  return out.filter((f,i)=>out.findIndex(g=>g.r===f.r && g.c===f.c && g.v===f.v)===i).slice(0,3);
 }
 
 /* ---------- giao diện ---------- */
@@ -505,7 +517,7 @@ $('#rotL').onclick = () => rot(-90); $('#rotR').onclick = () => rot(90);
 $('#zoom').oninput = e => { $('#big').style.width = e.target.value+'%'; };
 $('#issues').onclick = e => {
   const b = e.target.closest('button[data-j]'), it = items[act];
-  if(b){ const f = it.an.issues[+b.dataset.k].fixes[+b.dataset.j]; setCell(f.r,f.c,f.v); drawTable(); focusCell(f.r,f.c); return; }
+  if(b){ const f = it.an.issues[+b.dataset.k].fixes[+b.dataset.j]; if(f.cells) f.cells.forEach(([r,c,v])=>setCell(r,c,v)); else setCell(f.r,f.c,f.v); drawTable(); focusCell(f.r,f.c); return; }
   const row = e.target.closest('.iss[data-k]'); if(!row) return;
   const x = it.an.issues[+row.dataset.k]; if(x.cells[0]) focusCell(...x.cells[0]);
 };
