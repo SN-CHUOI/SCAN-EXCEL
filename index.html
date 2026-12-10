@@ -745,14 +745,19 @@ if(location.hostname==='localhost' && location.hash==='#test'){
 (function(){
   let id = sessionStorage.getItem('oid');
   if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('oid', id); }
-  const showN = (n) => { if (typeof n === 'number' && n > 0) { $('#onlineN').textContent = n; $('#online').hidden = false; } };
-  const ping = (leave) => fetch('/api/online', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, leave: !!leave }), keepalive: !!leave })
-    .then(r => r.json()).then(d => { if (!leave) showN(d.count); }).catch(() => {});
+  const box = document.getElementById('online'), num = document.getElementById('onlineN');
+  const showN = (n) => { if (typeof n === 'number' && n > 0) { num.textContent = n; box.hidden = false; } };
+  let last = 0;
+  const ping = (leave) => {
+    if (!leave) { if (Date.now() - last < 20000) return; last = Date.now(); }
+    fetch('/api/online', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, leave: !!leave }), keepalive: !!leave })
+      .then(r => r.json()).then(d => { if (!leave) showN(d.count); }).catch(() => {});
+  };
   let timer = null;
-  const start = () => { if (!timer) { ping(); timer = setInterval(ping, 30000); } };
-  const stop = () => { if (timer) { clearInterval(timer); timer = null; ping(true); } };
-  document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
-  addEventListener('pagehide', stop);
+  const start = () => { ping(); if (!timer) timer = setInterval(() => ping(), 30000); };
+  const pause = () => { clearInterval(timer); timer = null; };
+  document.addEventListener('visibilitychange', () => document.hidden ? pause() : start());
+  addEventListener('pagehide', () => { pause(); ping(true); });
   if (/^https?:$/.test(location.protocol) && !document.hidden) start();
 })();
 </script>
