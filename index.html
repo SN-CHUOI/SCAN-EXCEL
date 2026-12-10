@@ -73,11 +73,15 @@ h2{font-size:18px;margin:0 0 8px}
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .tools button{min-height:34px;padding:4px 10px;font-size:13.5px}
 details summary{cursor:pointer;font-weight:600}
+#online{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:#eaf7ee;color:#1d6b35;border:1px solid #bfe3ca;border-radius:999px;padding:2px 10px;margin:4px 0 6px}
+#online[hidden]{display:none}
+#online .dot{width:8px;height:8px;border-radius:50%;background:#22a447;box-shadow:0 0 0 3px #22a44733}
 </style>
 </head>
 <body>
 <header>
   <h1>Chuyển ảnh scan / ảnh chụp bảng sang Excel</h1>
+  <div id="online" hidden><span class="dot"></span> Đang online: <b id="onlineN">1</b> người</div>
   <p>Tải ảnh lên, AI đọc bảng. Công cụ tự cộng dọc, cộng ngang, kiểm tra SL × đơn giá. Ô nào nghi sai sẽ được tô màu để anh/chị xem lại và sửa trước khi tải file Excel.</p>
 </header>
 <main>
@@ -736,6 +740,21 @@ if(location.hostname==='localhost' && location.hash==='#test'){
     load(it, j, j2); items.push(it); show(0); })();
 }
 }
+
+// Đếm người đang online
+(function(){
+  let id = sessionStorage.getItem('oid');
+  if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('oid', id); }
+  const showN = (n) => { if (typeof n === 'number' && n > 0) { $('#onlineN').textContent = n; $('#online').hidden = false; } };
+  const ping = (leave) => fetch('/api/online', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, leave: !!leave }), keepalive: !!leave })
+    .then(r => r.json()).then(d => { if (!leave) showN(d.count); }).catch(() => {});
+  let timer = null;
+  const start = () => { if (!timer) { ping(); timer = setInterval(ping, 30000); } };
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; ping(true); } };
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+  addEventListener('pagehide', stop);
+  if (/^https?:$/.test(location.protocol) && !document.hidden) start();
+})();
 </script>
 </body>
 </html>
