@@ -260,9 +260,10 @@ function analyze(it){
   const R = it.rows, H = Math.min(it.hdr, R.length), nR = R.length, nC = (R[0]||[]).length;
   const flags = R.map(r=>r.map(()=>null)), issues = [];
   const heads = [...Array(nC)].map((_,c)=>R.slice(0,H).map(r=>r[c]).filter(Boolean).join(' ').normalize('NFC'));
-  const label = r => R[r].slice(0,4).filter(v=>v && !isNum(v)).join(' ').normalize('NFC');
+  const label = r => R[r].filter(v=>v && !isNum(v)).join(' ').normalize('NFC');
   const hasNum = r => R[r].some(isNum);
-  const totRow = [...Array(nR)].map((_,r)=> r>=H && TOT.test(label(r)) && hasNum(r));
+  const TOTSTART = /^\s*(t[ổo]ng|c[ộo]ng|total)/i;
+  const totRow = [...Array(nR)].map((_,r)=> r>=H && R[r].some(v=>v && !isNum(v) && TOTSTART.test(v.normalize('NFC'))) && hasNum(r));
   const lvl = [...Array(nR)].map((_,r)=>{
     if(r<H || totRow[r] || !hasNum(r)) return -1;
     const f = (R[r].find(v=>v)||'').trim();
@@ -270,7 +271,15 @@ function analyze(it){
     if(/^[IVXL]+[.)]?$/.test(f) || /^[IVXL]+[.)]\s/.test(f)) return 1;
     return -1;
   });
-  const numCols = [...Array(nC)].map((_,c)=> R.some((r,ri)=>ri>=H && isNum(r[c])) && !EXCL.test(heads[c]));
+  // cột số thứ tự / số luống (87, 88, 89…): không đem cộng
+  const seqCol = [...Array(nC)].map((_,c)=>{
+    const vs = []; for(let r=H;r<nR;r++) if(!totRow[r] && isNum(R[r][c])) vs.push(val(R[r][c]));
+    if(vs.length<4) return false;
+    let k=0; for(let i=1;i<vs.length;i++) if(vs[i]===vs[i-1]+1) k++;
+    return k >= 0.7*(vs.length-1);
+  });
+  const numCols = [...Array(nC)].map((_,c)=> R.some((r,ri)=>ri>=H && isNum(r[c])) && !EXCL.test(heads[c]) && !seqCol[c]);
+  const totCols = [...Array(nC)].map((_,c)=> H>0 && TOT.test(heads[c]) && !seqCol[c] && R.some((r,ri)=>ri>=H && !totRow[ri] && isNum(r[c])));
   const S = (rows,c) => rows.reduce((s,r)=>s+(val(R[r][c])||0),0);
   const cnt = (rows,c) => rows.filter(r=>isNum(R[r][c])).length;
   const groups = []; // {kind,label,results:[{r,c,ok,exp,got,range}]}
@@ -287,14 +296,26 @@ function analyze(it){
     const minL = arr => { const ls = arr.map(r=>lvl[r]).filter(x=>x>=0); return ls.length ? Math.min(...ls) : -1; };
     const parA = between.filter(r=>lvl[r]>=0 && lvl[r]===minL(between)), parB = upto.filter(r=>lvl[r]>=0 && lvl[r]===minL(upto));
     const prevT = upto.filter(r=>totRow[r]);
+    const sparse = R[t].filter(isNum).length <= 2; // dòng kiểu "Tổng bao buồng: 220" ghi dưới bảng
+    const allPrevTot = prevT.reduce((s,r)=>s+R[r].reduce((a,v)=>a+(val(v)||0),0),0);
     for(let c=0;c<nC;c++){
-      if(!numCols[c] || !isNum(R[t][c])) continue;
+      if(!isNum(R[t][c]) || (!numCols[c] && !(sparse && totCols.some(Boolean)))) continue;
       const v = val(R[t][c]);
-      const cands = [[leafA,'các dòng phía trên'],[parA,'các dòng nhóm phía trên'],[leafB,'tất cả dòng chi tiết'],[parB,'các dòng nhóm'],[prevT,'các dòng tổng phụ']].filter(x=>cnt(x[0],c)>0);
+      let cands = numCols[c] ? [[leafA,'các dòng phía trên',c],[parA,'các dòng nhóm phía trên',c],[leafB,'tất cả dòng chi tiết',c],[parB,'các dòng nhóm',c],[prevT,'các dòng tổng phụ',c]].filter(x=>cnt(x[0],x[2])>0) : [];
+      // phiếu có cột TỔNG: dòng tổng cuối phiếu có thể là tổng cột TỔNG của khối chứa nó
+      let bc = -1; for(let k=c;k<nC;k++) if(totCols[k]){ bc=k; break; }
+      if(bc<0) for(let k=c;k>=0;k--) if(totCols[k]){ bc=k; break; }
+      if(bc>=0 && bc!==c){
+        const blk = [[leafA,'cột TỔNG '+colName(bc)+' các dòng phía trên',bc],[leafB,'cột TỔNG '+colName(bc),bc]].filter(x=>cnt(x[0],bc)>0);
+        cands = sparse ? blk.concat(cands) : cands.concat(blk);
+      }
+      if(prevT.length && allPrevTot) cands.push([null,'các số tổng phía trên',-1]);
+      const sum = x => x[2]<0 ? allPrevTot : S(x[0],x[2]);
       if(!cands.length) continue;
-      const hit = cands.find(x=>Math.abs(S(x[0],c)-v)<=tol(v));
+      const hit = cands.find(x=>Math.abs(sum(x)-v)<=tol(v));
       const main = cands[0];
-      g1.res.push(hit ? mark(t,c,true,'= tổng '+hit[1]) : mark(t,c,false,'Dòng tổng đọc được '+fmtN(v)+' nhưng cộng '+main[1]+' ra '+fmtN(S(main[0],c)),main[0],S(main[0],c),main[0]));
+      g1.res.push(hit ? mark(t,c,true,'= '+(/^cột/.test(hit[1])?'':'tổng ')+hit[1]) :
+        Object.assign(mark(t,c,false,'Dòng tổng đọc được '+fmtN(v)+' nhưng cộng '+main[1]+' ra '+fmtN(sum(main))+(prevT.length?' (nếu số này cộng dồn từ trang/phiếu khác thì bỏ qua)':''),main[0]&&main[2]===c?main[0]:null,sum(main),main[0]&&main[2]===c?main[0]:null),{vcol:main[2]>=0?main[2]:null, vrows:main[0]}));
     }
   }
   groups.push(g1);
@@ -317,7 +338,6 @@ function analyze(it){
   groups.push(g2);
 
   // 3. cột tổng (cộng ngang)
-  const totCols = [...Array(nC)].map((_,c)=> H>0 && TOT.test(heads[c]) && R.some((r,ri)=>ri>=H && isNum(r[c])));
   for(let tc=1;tc<nC;tc++) if(totCols[tc]){
     const g3 = {kind:'row', col:tc, res:[]};
     let pc = tc-1; while(pc>=0 && !totCols[pc]) pc--;
@@ -388,7 +408,7 @@ function findFixes(it, x, diff){
   const R = it.rows, out = [], alts = (r,c) => { const m = it.meta[r][c]; return [m.other, ...(m.alts||[])].filter(a=>isNum(a) && a!==R[r][c]); };
   const exp = val(R[x.r][x.c]) - diff;
   for(const a of alts(x.r,x.c)) if(Math.abs(val(a)-exp)<=tol(exp)) out.push({r:x.r,c:x.c,v:a,lab:'Sửa ô '+ref(it,x.r,x.c)+' thành '+fmt(a)+' → khớp'});
-  const cells = x.cells ? x.cells.map(r=>[r,x.c]) : x.hcols ? x.hcols.map(c=>[x.r,c]) : x.mul ? x.mul.map(c=>[x.r,c]) : [];
+  const cells = x.cells ? x.cells.map(r=>[r,x.c]) : (x.vcol!=null && x.vrows) ? x.vrows.map(r=>[r,x.vcol]) : x.hcols ? x.hcols.map(c=>[x.r,c]) : x.mul ? x.mul.map(c=>[x.r,c]) : [];
   for(const [r,c] of cells) for(const a of alts(r,c)){
     let ok;
     if(x.mul){ const q = c===x.mul[0] ? val(a) : val(R[x.r][x.mul[0]]), p = c===x.mul[1] ? val(a) : val(R[x.r][x.mul[1]]); ok = Math.abs(q*p - val(R[x.r][x.c])) <= Math.max(1, Math.abs(q*p)*5e-4); }
@@ -578,6 +598,13 @@ if(location.hash==='#demo'){
       ['II','Thuốc BVTV','','','','4380000'],['1','Thuốc A','chai','24','85000','2040000'],['2','Thuốc B','gói','130','18000','2340000'],
       ['','Tổng cộng','','1854','','28330000']], uncertain:[]});
   items.push(it); show(0);
+}
+/* chỉ khi chạy thử trên máy (localhost): nạp kết quả đọc có sẵn để kiểm tra phần cộng */
+if(location.hostname==='localhost' && location.hash==='#test'){
+  (async()=>{ const j = await (await fetch('_r1.json')).json(); const b = await (await fetch('_test.jpg')).blob();
+    const it = {id:++uid, name:'Test', img:null, rot:0, st:'done', msg:'Đã đọc', data: await new Promise(r=>{const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(b);})};
+    let j2 = null; try{ const r2 = await fetch('_r2.json'); if(r2.ok) j2 = await r2.json(); }catch(e){}
+    load(it, j, j2); items.push(it); show(0); })();
 }
 }
 </script>

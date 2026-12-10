@@ -15,7 +15,10 @@ Rules:
 4. Numbers: write them normalized: no thousands separators, "." as the decimal point, "-" for negatives (a number in parentheses is negative). Vietnamese documents usually use "." for thousands and "," for decimals: "1.234.567" → "1234567", "12,5" → "12.5", "(3.000)" → "-3000". Keep codes, IDs, phone numbers and dates exactly as written (e.g. "001", "15/03/2025"). A dash or blank meaning zero/none → "".
 5. Read every digit carefully. For ambiguous digits (1/7, 3/8, 5/6, 0/6/9, 4/9, 2/7, 1/4) examine stroke shape, compare with how the same writer draws digits elsewhere in the table, and use arithmetic context (row and column totals, amount = quantity × unit price) ONLY to choose between visually plausible readings. Never change a clearly written value to make the arithmetic work: transcribe what is written even if the document's own sums are wrong.
 6. For every cell you are not fully sure about, add an entry to "uncertain": row = 0-based index into "rows" (header rows included), col = 0-based column index, alt = your best alternative reading in the same normalized format ("" if none), reason = short Vietnamese explanation.
-7. "notes": brief Vietnamese remarks (part of the image cut off, illegible area, several tables...). "" if none.`;
+7. Printed forms filled in by hand: handwriting often sits slightly above or below the printed row line, or spills into the neighbouring column. Assign every value to the printed row and column it belongs to; when a row has a "TỔNG"/"Cộng" column, use it to confirm the row assignment (the values of one row add up to its total). Empty printed rows stay as rows of "".
+8. Side-by-side blocks: when the form repeats the same columns in two or more blocks side by side (e.g. rows 87–125 on the left and 126–164 on the right), keep them side by side exactly as printed, one grid row per printed line.
+9. Totals written under the table next to a label (e.g. "Tổng bao buồng: 220", "Tổng cắt bắp: ..."): put them in a grid row at the bottom of "rows" (not in "footer"): the label text in a cell of its block, and the number in the cell of the column it totals (usually that block's TỔNG column). Grand totals written further below go in one more such row.
+10. "notes": brief Vietnamese remarks (part of the image cut off, illegible area, several tables...). "" if none.`;
 
 const PASS2 = `
 
