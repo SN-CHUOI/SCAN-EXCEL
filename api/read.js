@@ -170,17 +170,20 @@ module.exports = async (req, res) => {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
-  const { image, mime = 'image/jpeg', pass = 1 } = body || {};
+  const { image, mime = 'image/jpeg', pass = 1, tier = 'main' } = body || {};
   if (!image || typeof image !== 'string') return res.status(400).json({ error: 'Thiếu ảnh' });
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) return res.status(400).json({ error: 'Chỉ nhận ảnh JPG/PNG/WEBP' });
 
-  const models = await candidateModels(key);
+  const all = await candidateModels(key);
+  // tier 'lite': đọc nhanh bằng Flash-Lite (nhiều lượt miễn phí), hết lượt mới dùng Flash; 'main': Flash trước, hết lượt mới dùng Flash-Lite
+  const models = tier === 'lite' ? all.filter(isLite).concat(all.filter((m) => !isLite(m))) : all;
+  const wantLite = tier === 'lite';
   let last = null, hit429 = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const out = await callModel(key, model, mime, image, pass === 2 ? 2 : 1);
-        return res.status(200).json({ ...out, model, lite: isLite(model), fallback: hit429 });
+        return res.status(200).json({ ...out, model, lite: isLite(model), fallback: hit429 && isLite(model) !== wantLite });
       } catch (e) {
         last = e;
         if (e.final) return res.status(e.status || 500).json({ error: e.message });
