@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan ảnh sang Excel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17201c;--mute:#5d6b64;--line:#d9e0dc;--brand:#0b6e4f;--brand2:#e8f3ee;
+--bad:#ffd2cc;--badl:#c0392b;--diff:#ffe2bf;--unc:#fff4b0;--ok:#d6f2e2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif}
+header{background:var(--brand);color:#fff;padding:18px max(4vw,16px)}
+header h1{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.1;font-weight:800}
+header p{margin:6px 0 0;opacity:.9;max-width:70ch}
+main{padding:16px max(4vw,16px) 60px;max-width:1500px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+#drop{border:2px dashed #9fb8ac;border-radius:12px;padding:26px;text-align:center;cursor:pointer;background:var(--brand2)}
+#drop.on{background:#d3ece0;border-color:var(--brand)}
+#drop b{font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}
+button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,td:focus{outline:3px solid #f0a500;outline-offset:-2px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.chip{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff;cursor:pointer;max-width:330px}
+.chip.act{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.chip img{width:54px;height:54px;object-fit:cover;border-radius:6px;background:#eee}
+.chip .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.chip small{display:block;color:var(--mute)}
+.chip button{min-height:30px;padding:2px 8px}
+.st-err{color:var(--badl)!important}
+.work{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+@media(max-width:900px){.work{grid-template-columns:1fr}}
+.viewer{position:sticky;top:8px}
+@media(max-width:900px){.viewer{position:static}}
+.imgbox{overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:8px;background:#333}
+.imgbox img{display:block;width:100%}
+.tblbox{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;font-size:13.5px}
+td,th{border:1px solid #cfd6d2;padding:4px 7px;white-space:nowrap}
+th{background:#eef1ef;color:var(--mute);font-weight:600;position:sticky;top:0;z-index:1}
+th.rn{position:sticky;left:0;z-index:2}
+td.rn{background:#eef1ef;color:var(--mute);position:sticky;left:0;text-align:right}
+td.h{background:#f3f6f4;font-weight:600;white-space:normal;min-width:70px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:700}
+td.ok{background:var(--ok)}td.unc{background:var(--unc)}td.diff{background:var(--diff)}td.bad{background:var(--bad);color:#7a160b}
+td.sel{box-shadow:inset 0 0 0 2px var(--brand)}
+td.flash{animation:fl 1.2s}
+@keyframes fl{0%,60%{box-shadow:inset 0 0 0 3px #f0a500}}
+@media(prefers-reduced-motion:reduce){td.flash{animation:none}}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mute);margin:8px 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid #0002}
+.sum{font-weight:600;margin:4px 0 8px}
+.issues{max-height:300px;overflow:auto;border-top:1px solid var(--line);margin-top:8px}
+.iss{padding:7px 2px;border-bottom:1px solid #eef1ef;display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.iss:hover{background:#f7faf8}
+.iss .ic{flex:none;width:20px;text-align:center;font-weight:800}
+.iss.bad .ic{color:var(--badl)}.iss.diff .ic{color:#c46a00}.iss.unc .ic{color:#9a7d00}.iss.info .ic{color:var(--mute)}
+.iss button{min-height:30px;padding:2px 10px;margin-left:auto;flex:none}
+textarea,input[type=number]{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+input[type=number]{width:70px}
+label.ck{display:flex;gap:8px;align-items:center}
+.note{color:var(--mute);font-size:13px}
+.msg{padding:10px 12px;border-radius:8px;background:#fff7e0;border:1px solid #f0d58a;margin:8px 0}
+.msg.err{background:#fdecea;border-color:#f3b4ab}
+h2{font-size:18px;margin:0 0 8px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tools button{min-height:34px;padding:4px 10px;font-size:13.5px}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>Chuyển ảnh scan / ảnh chụp bảng sang Excel</h1>
+  <p>Tải ảnh lên, AI đọc bảng. Công cụ tự cộng dọc, cộng ngang, kiểm tra SL × đơn giá. Ô nào nghi sai sẽ được tô màu để anh/chị xem lại và sửa trước khi tải file Excel.</p>
+</header>
+<main>
+  <section class="card">
+    <div id="drop" tabindex="0" role="button" aria-label="Chọn ảnh">
+      <b>Kéo thả ảnh vào đây, bấm để chọn ảnh, hoặc dán (Ctrl+V)</b>
+      <div class="note">Ảnh JPG / PNG, chọn được nhiều ảnh, mỗi ảnh thành 1 sheet. Chụp thẳng, đủ sáng, rõ nét thì đọc chính xác hơn.</div>
+    </div>
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <div class="row" style="margin-top:12px">
+      <button class="pri" id="readAll" disabled>Đọc các ảnh chưa đọc</button>
+      <button id="dl" disabled>⬇ Tải Excel</button>
+      <label class="ck"><input type="checkbox" id="twice" checked> Đọc kỹ 2 lần rồi so sánh (chính xác hơn, chậm hơn)</label>
+      <label class="ck"><input type="checkbox" id="paint" checked> Tô màu ô cần xem lại trong file Excel</label>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section id="work" hidden>
+    <div class="work">
+      <div class="viewer card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Ảnh gốc</h2>
+          <div class="row">
+            <button id="rotL" title="Xoay trái">⟲</button><button id="rotR" title="Xoay phải">⟳</button>
+            <label class="note">Phóng to <input type="range" id="zoom" min="100" max="400" step="25" value="100"></label>
+          </div>
+        </div>
+        <div class="imgbox" style="margin-top:8px"><img id="big" alt="Ảnh đang xem"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0" id="tname">Bảng đọc được</h2>
+          <button id="reread">Đọc lại ảnh này</button>
+        </div>
+        <div id="status"></div>
+        <div id="result" hidden>
+          <div class="legend">
+            <span><i style="background:var(--bad)"></i>Cộng không khớp / sai phép tính</span>
+            <span><i style="background:var(--diff)"></i>2 lần đọc khác nhau</span>
+            <span><i style="background:var(--unc)"></i>AI không chắc chắn</span>
+            <span><i style="background:var(--ok)"></i>Ô tổng đã khớp</span>
+          </div>
+          <div class="sum" id="sum"></div>
+          <div class="issues" id="issues"></div>
+          <details style="margin-top:10px"><summary>Tiêu đề / chân bảng / số dòng tiêu đề cột</summary>
+            <div style="margin-top:8px"><label class="note">Dòng tiêu đề phía trên bảng (mỗi dòng một hàng)</label><textarea id="ttl" rows="3"></textarea></div>
+            <div style="margin-top:8px"><label class="note">Dòng phía dưới bảng (ký tên, ghi chú…)</label><textarea id="ftr" rows="2"></textarea></div>
+            <div class="row" style="margin-top:8px"><label class="note">Số dòng tiêu đề cột: <input type="number" id="hdr" min="0" max="10"></label></div>
+          </details>
+          <div class="tools">
+            <button data-op="rowB">+ Dòng dưới</button><button data-op="rowDel">− Xóa dòng</button>
+            <button data-op="colR">+ Cột phải</button><button data-op="colDel">− Xóa cột</button>
+            <span class="note" style="align-self:center">Bấm vào ô để sửa. Số gõ kiểu Việt Nam: 1.234.567,5</span>
+          </div>
+          <div class="tblbox"><table id="tbl"></table></div>
+          <p class="note" id="model"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="note">Ảnh chỉ được gửi tới Google Gemini để đọc rồi bỏ đi, trang này không lưu ảnh. Gói miễn phí của Google có giới hạn số lượt mỗi phút/ngày, và Google có thể dùng dữ liệu gói miễn phí để cải thiện dịch vụ: không tải ảnh có thông tin mật.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const items = []; let act = -1, sel = null, uid = 0;
+const MAXPX = 3000;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- số ---------- */
+const isNum = s => typeof s === 'string' && /^-?\d+(\.\d+)?$/.test(s) && !/^-?0\d/.test(s);
+const val = s => isNum(s) ? parseFloat(s) : null;
+function fmt(s){
+  if(!isNum(s)) return s;
+  const neg = s[0]==='-'; let [i,d] = s.replace('-','').split('.');
+  i = i.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  return (neg?'-':'') + i + (d ? ','+d : '');
+}
+const fmtN = n => fmt(String(Math.round(n*1e6)/1e6));
+function parseInput(t){
+  t = t.replace(/ /g,' ').trim(); let x = t.replace(/\s/g,''), neg = false;
+  if(/^\(.*\)$/.test(x)){neg=true;x=x.slice(1,-1)}
+  if(/^-/.test(x)){neg=!neg;x=x.slice(1)}
+  if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(x)) x = x.replace(/\./g,'').replace(',','.');
+  else if(/^\d+,\d+$/.test(x)) x = x.replace(',','.');
+  else if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g,'');
+  else if(!/^\d+(\.\d+)?$/.test(x)) return t;
+  if(/^0\d/.test(x)) return t;
+  if(x.includes('.')) x = x.replace(/0+$/,'').replace(/\.$/,'');
+  return (neg && x!=='0' ? '-' : '') + x;
+}
+const colName = c => { let s=''; c++; while(c){ c--; s = String.fromCharCode(65+c%26)+s; c = Math.floor(c/26); } return s; };
+const ref = (it,r,c) => colName(c) + (r+1);
+
+/* ---------- ảnh ---------- */
+async function addFiles(files){
+  for(const f of files){
+    if(!/^image\/(jpeg|png|webp)$/.test(f.type)){ alert0('Bỏ qua "'+f.name+'": chỉ nhận ảnh JPG/PNG/WEBP (ảnh HEIC của iPhone: chụp màn hình hoặc đổi sang JPG trước).'); continue; }
+    const url = URL.createObjectURL(f); const img = new Image(); img.src = url;
+    try{ await img.decode(); }catch(e){ alert0('Không mở được ảnh "'+f.name+'"'); continue; }
+    items.push({id:++uid, name:f.name.replace(/\.[^.]+$/,''), img, rot:0, st:'new', msg:'Chưa đọc'});
+    render(items.length-1);
+  }
+  if(act<0 && items.length) show(0); else drawChips();
+}
+function render(i){
+  const it = items[i], {img} = it, sw = img.naturalWidth, sh = img.naturalHeight;
+  let sc = Math.min(1, MAXPX/Math.max(sw,sh)), q = .9, out;
+  for(let k=0;k<6;k++){
+    const w = Math.round(sw*sc), h = Math.round(sh*sc), side = it.rot%180 !== 0;
+    const cv = document.createElement('canvas'); cv.width = side?h:w; cv.height = side?w:h;
+    const g = cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height);
+    g.translate(cv.width/2, cv.height/2); g.rotate(it.rot*Math.PI/180); g.drawImage(img,-w/2,-h/2,w,h);
+    out = cv.toDataURL('image/jpeg', q);
+    if(out.length*0.75 < 3.2e6) break;
+    q = Math.max(.7, q-.1); sc *= .8;
+  }
+  it.data = out;
+}
+function alert0(t){ const d=document.createElement('div'); d.className='msg err'; d.textContent=t; $('#chips').before(d); setTimeout(()=>d.remove(),9000); }
+
+/* ---------- gọi API ---------- */
+async function api(it, pass){
+  const r = await fetch('/api/read', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({image: it.data.split(',')[1], mime:'image/jpeg', pass})});
+  let j; try{ j = await r.json(); }catch(e){ throw new Error(r.status===504 ? 'Quá thời gian chờ (ảnh quá lớn/khó). Thử cắt ảnh nhỏ lại.' : 'Máy chủ lỗi '+r.status); }
+  if(!r.ok) throw new Error(j.error || ('Lỗi '+r.status));
+  return j;
+}
+async function readItem(i){
+  const it = items[i]; it.st='busy'; const t0 = Date.now();
+  const tick = setInterval(()=>{ it.msg = 'Đang đọc… '+Math.round((Date.now()-t0)/1000)+'s'; drawChips(); if(act===i) showStatus(); }, 1000);
+  drawChips(); if(act===i) showStatus();
+  try{
+    const passes = $('#twice').checked ? [1,2] : [1];
+    const res = await Promise.allSettled(passes.map(p => api(it,p)));
+    const ok = res.filter(x=>x.status==='fulfilled').map(x=>x.value);
+    if(!ok.length) throw res[0].reason;
+    load(it, ok[0], ok[1] || null);
+    it.st='done'; it.msg = 'Đã đọc' + (passes.length===2 && ok.length===1 ? ' (chỉ 1 lần thành công)' : '');
+  }catch(e){ it.st='err'; it.msg = e.message || String(e); }
+  clearInterval(tick); drawChips(); if(act===i) show(i);
+}
+async function readAll(){
+  $('#readAll').disabled = true;
+  for(let i=0;i<items.length;i++) if(items[i].st==='new' || items[i].st==='err') await readItem(i);
+  $('#readAll').disabled = false; upd();
+}
+
+/* ---------- nạp kết quả, so 2 lần đọc ---------- */
+function load(it, a, b){
+  it.model = a.model; it.title = a.title||[]; it.footer = a.footer||[]; it.hdr = a.headerRowCount||0; it.notes = a.notes||'';
+  it.rows = a.rows.map(r=>r.slice());
+  it.meta = it.rows.map(r=>r.map(()=>({})));
+  it.dimNote = '';
+  const same = (x,y) => x===y || (isNum(x)&&isNum(y)&&val(x)===val(y));
+  if(b){
+    if(b.rows.length===a.rows.length && (b.rows[0]||[]).length===(a.rows[0]||[]).length){
+      a.rows.forEach((r,ri)=>r.forEach((v,ci)=>{ const w=b.rows[ri][ci]; if(!same(v,w)) it.meta[ri][ci].other = w; }));
+    } else it.dimNote = 'Hai lần đọc ra số dòng/cột khác nhau ('+a.rows.length+'×'+(a.rows[0]||[]).length+' và '+b.rows.length+'×'+(b.rows[0]||[]).length+'), chỉ dùng lần 1. Hãy so kỹ với ảnh xem có thiếu/thừa dòng không.';
+    (b.uncertain||[]).forEach(u=>{ if(!it.dimNote && it.meta[u.row]) addUnc(it,u); });
+  }
+  (a.uncertain||[]).forEach(u=>addUnc(it,u));
+}
+function addUnc(it,u){
+  const m = it.meta[u.row] && it.meta[u.row][u.col]; if(!m) return;
+  if(!m.unc) m.unc = [];
+  if(u.reason && !m.unc.includes(u.reason)) m.unc.push(u.reason);
+  if(u.alt && u.alt !== it.rows[u.row][u.col]){ m.alts = m.alts||[]; if(!m.alts.includes(u.alt)) m.alts.push(u.alt); }
+}
+
+/* ---------- phân tích cộng dọc / ngang ---------- */
+const TOT = /t[ổo]ng|c[ộo]ng|total/i;
+const EXCL = /\bstt\b|^tt\b|đ[ơo]n gi[áa]|t[ỷy] l[ệe]|%|đvt|đơn vị|\bmã\b|số hiệu|chứng từ|ghi chú|định mức|năng suất|bình quân|ngày|^số tt/i;
+const QTY = /s[ốo] l[ưươ]ợ?ng|^sl\b|kh[ốo]i l[ưươ]ợ?ng|^kl\b/i, PRICE = /đ[ơo]n gi[áa]/i, AMT = /th[àa]nh ti[ềe]n|gi[áa] tr[ịi]|s[ốo] ti[ềe]n/i;
+const tol = (v, rel) => Math.max(Math.abs(v) % 1 || 0 ? 0.05 : 1, Math.abs(v)*(rel||1e-7));
+
+function analyze(it){
+  const R = it.rows, H = Math.min(it.hdr, R.length), nR = R.length, nC = (R[0]||[]).length;
+  const flags = R.map(r=>r.map(()=>null)), issues = [];
+  const heads = [...Array(nC)].map((_,c)=>R.slice(0,H).map(r=>r[c]).filter(Boolean).join(' ').normalize('NFC'));
+  const label = r => R[r].slice(0,4).filter(v=>v && !isNum(v)).join(' ').normalize('NFC');
+  const hasNum = r => R[r].some(isNum);
+  const totRow = [...Array(nR)].map((_,r)=> r>=H && TOT.test(label(r)) && hasNum(r));
+  const lvl = [...Array(nR)].map((_,r)=>{
+    if(r<H || totRow[r] || !hasNum(r)) return -1;
+    const f = (R[r].find(v=>v)||'').trim();
+    if(/^[A-H][.)]?$/.test(f) || /^[A-H][.)]\s/.test(f)) return 0;
+    if(/^[IVXL]+[.)]?$/.test(f) || /^[IVXL]+[.)]\s/.test(f)) return 1;
+    return -1;
+  });
+  const numCols = [...Array(nC)].map((_,c)=> R.some((r,ri)=>ri>=H && isNum(r[c])) && !EXCL.test(heads[c]));
+  const S = (rows,c) => rows.reduce((s,r)=>s+(val(R[r][c])||0),0);
+  const cnt = (rows,c) => rows.filter(r=>isNum(R[r][c])).length;
+  const groups = []; // {kind,label,results:[{r,c,ok,exp,got,range}]}
+
+  const mark = (r,c,ok,msg,range,exp,cellsForFix) => ({r,c,ok,msg,range,exp,cells:cellsForFix});
+  const range = (a,b) => { const o=[]; for(let i=a;i<b;i++) o.push(i); return o; };
+
+  // 1. dòng tổng (cộng dọc)
+  const g1 = {kind:'col', res:[]};
+  for(let t=H;t<nR;t++) if(totRow[t]){
+    let p = t-1; while(p>=H && !totRow[p]) p--;
+    const between = range(p+1,t), upto = range(H,t);
+    const leafA = between.filter(r=>lvl[r]<0), leafB = upto.filter(r=>!totRow[r] && lvl[r]<0);
+    const minL = arr => { const ls = arr.map(r=>lvl[r]).filter(x=>x>=0); return ls.length ? Math.min(...ls) : -1; };
+    const parA = between.filter(r=>lvl[r]>=0 && lvl[r]===minL(between)), parB = upto.filter(r=>lvl[r]>=0 && lvl[r]===minL(upto));
+    const prevT = upto.filter(r=>totRow[r]);
+    for(let c=0;c<nC;c++){
+      if(!numCols[c] || !isNum(R[t][c])) continue;
+      const v = val(R[t][c]);
+      const cands = [[leafA,'các dòng phía trên'],[parA,'các dòng nhóm phía trên'],[leafB,'tất cả dòng chi tiết'],[parB,'các dòng nhóm'],[prevT,'các dòng tổng phụ']].filter(x=>cnt(x[0],c)>0);
+      if(!cands.length) continue;
+      const hit = cands.find(x=>Math.abs(S(x[0],c)-v)<=tol(v));
+      const main = cands[0];
+      g1.res.push(hit ? mark(t,c,true,'= tổng '+hit[1]) : mark(t,c,false,'Dòng tổng đọc được '+fmtN(v)+' nhưng cộng '+main[1]+' ra '+fmtN(S(main[0],c)),main[0],S(main[0],c),main[0]));
+    }
+  }
+  groups.push(g1);
+
+  // 2. dòng nhóm I, II, A, B (tổng các dòng con bên dưới)
+  const g2 = {kind:'par', res:[]};
+  for(let p=H;p<nR;p++) if(lvl[p]>=0){
+    let e = p+1; while(e<nR && !totRow[e] && !(lvl[e]>=0 && lvl[e]<=lvl[p])) e++;
+    const kids = range(p+1,e); if(!kids.length) continue;
+    const sub = kids.filter(r=>lvl[r]===lvl[p]+1), leaf = kids.filter(r=>lvl[r]<0);
+    for(let c=0;c<nC;c++){
+      if(!numCols[c] || !isNum(R[p][c])) continue;
+      const v = val(R[p][c]);
+      const cands = [[leaf,'các dòng con'],[sub,'các nhóm con']].filter(x=>cnt(x[0],c)>0);
+      if(!cands.length) continue;
+      const hit = cands.find(x=>Math.abs(S(x[0],c)-v)<=tol(v));
+      g2.res.push(hit ? mark(p,c,true,'= tổng '+hit[1]) : mark(p,c,false,'Dòng nhóm "'+label(p).slice(0,30)+'" đọc '+fmtN(v)+' nhưng cộng '+cands[0][1]+' ra '+fmtN(S(cands[0][0],c)),cands[0][0],S(cands[0][0],c),cands[0][0]));
+    }
+  }
+  groups.push(g2);
+
+  // 3. cột tổng (cộng ngang)
+  const totCols = [...Array(nC)].map((_,c)=> H>0 && TOT.test(heads[c]) && R.some((r,ri)=>ri>=H && isNum(r[c])));
+  for(let tc=1;tc<nC;tc++) if(totCols[tc]){
+    const g3 = {kind:'row', col:tc, res:[]};
+    let pc = tc-1; while(pc>=0 && !totCols[pc]) pc--;
+    const P1 = range(pc+1,tc).filter(c=>numCols[c]), P2 = range(0,tc).filter(c=>numCols[c] && !totCols[c]), P3 = range(0,tc).filter(c=>totCols[c]), P4 = range(0,tc).filter(c=>numCols[c] && AMT.test(heads[c]) && !totCols[c]);
+    const RS = (r,cols) => cols.reduce((s,c)=>s+(val(R[r][c])||0),0), RC = (r,cols)=>cols.filter(c=>isNum(R[r][c])).length;
+    for(let r=H;r<nR;r++){
+      if(!isNum(R[r][tc])) continue;
+      const v = val(R[r][tc]);
+      const cands = [[P1,'các cột bên trái'],[P4,'các cột thành tiền'],[P2,'tất cả cột số bên trái'],[P3,'các cột tổng trước']].filter(x=>x[0].length && RC(r,x[0])>0);
+      if(!cands.length) continue;
+      const hit = cands.find(x=>Math.abs(RS(r,x[0])-v)<=tol(v));
+      g3.res.push(hit ? mark(r,tc,true,'= tổng '+hit[1]) : Object.assign(mark(r,tc,false,'Cột "'+heads[tc].slice(0,25)+'" đọc '+fmtN(v)+' nhưng cộng '+cands[0][1]+' ra '+fmtN(RS(r,cands[0][0])),null,RS(r,cands[0][0]),null),{hcols:cands[0][0]}));
+    }
+    groups.push(g3);
+  }
+
+  // 4. Số lượng × Đơn giá = Thành tiền
+  for(let ac=0;ac<nC;ac++) if(AMT.test(heads[ac]) && !TOT.test(heads[ac])){
+    let pc=-1, qc=-1;
+    for(let c=ac-1;c>=0;c--){ if(pc<0 && PRICE.test(heads[c])) pc=c; else if(qc<0 && QTY.test(heads[c])) qc=c; if(AMT.test(heads[c])) break; }
+    if(pc<0 || qc<0) continue;
+    const g4 = {kind:'mul', col:ac, res:[]};
+    for(let r=H;r<nR;r++){
+      const q=val(R[r][qc]), p=val(R[r][pc]), a=val(R[r][ac]);
+      if(q==null || p==null || a==null) continue;
+      const e = q*p, ok = Math.abs(e-a) <= Math.max(1, Math.abs(a)*5e-4);
+      g4.res.push(ok ? mark(r,ac,true,'= SL × đơn giá') : Object.assign(mark(r,ac,false,'SL '+fmtN(q)+' × đơn giá '+fmtN(p)+' = '+fmtN(e)+' nhưng thành tiền đọc '+fmtN(a),null,e,null),{mul:[qc,pc]}));
+    }
+    groups.push(g4);
+  }
+
+  // gom kết quả; nhóm nào sai gần như toàn bộ thì có lẽ không phải phép cộng → chỉ báo thông tin
+  let nOk=0, nBad=0;
+  for(const g of groups){
+    const bad = g.res.filter(x=>!x.ok), good = g.res.filter(x=>x.ok);
+    const soft = g.kind!=='col' && bad.length>=2 && good.length===0;
+    if(soft){
+      const what = g.kind==='row' ? 'Cột "'+heads[g.col].slice(0,25)+'" có chữ tổng/cộng nhưng không khớp với cộng các cột bên trái ở dòng nào' : g.kind==='mul' ? 'Cột "'+heads[g.col].slice(0,25)+'" không khớp SL × đơn giá ở dòng nào' : 'Các dòng nhóm (I, II, A, B…) không khớp tổng dòng con ở dòng nào';
+      issues.push({lv:'info', text: what+': có thể không phải phép tính, đã bỏ qua kiểm tra này.', cells:[]});
+      continue;
+    }
+    for(const x of good){ flags[x.r][x.c] = flags[x.r][x.c] || {cls:'ok', tip:'Khớp '+x.msg}; nOk++; }
+    for(const x of bad){
+      nBad++;
+      flags[x.r][x.c] = {cls:'bad', tip:x.msg};
+      const diff = val(R[x.r][x.c]) - x.exp;
+      let hint = ' (lệch '+fmtN(Math.abs(diff))+')';
+      const ad = Math.abs(Math.round(diff));
+      if(Number.isInteger(diff) && ad>=9 && ad%9===0) hint += '. Lệch chia hết cho 9: hay gặp khi đảo vị trí 2 chữ số';
+      const fixes = findFixes(it, x, diff);
+      if(x.range){ const m = x.range.find(r=>Math.abs(Math.abs(val(R[r][x.c])||0)-Math.abs(diff))<=tol(diff)); if(m!=null && !fixes.length) hint += '. Đúng bằng giá trị ô '+ref(it,m,x.c)+': có thể thừa/thiếu dòng này'; }
+      issues.push({lv:'bad', text:'Ô '+ref(it,x.r,x.c)+': '+x.msg+hint+'.', cells:[[x.r,x.c]], fixes});
+    }
+  }
+  // ô 2 lần đọc khác nhau / không chắc
+  let nDiff=0, nUnc=0;
+  R.forEach((row,r)=>row.forEach((v,c)=>{
+    const m = it.meta[r][c]; if(m.done) return;
+    if(m.other!==undefined){ nDiff++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'diff', tip:'Lần 2 đọc: "'+fmt(m.other)+'"'};
+      issues.push({lv:'diff', text:'Ô '+ref(it,r,c)+': lần 1 đọc "'+fmt(v)+'", lần 2 đọc "'+fmt(m.other)+'"', cells:[[r,c]], fixes:[{r,c,v:m.other,lab:'Dùng "'+fmt(m.other)+'"'}]}); }
+    if(m.unc){ nUnc++; if(!flags[r][c] || flags[r][c].cls==='ok') flags[r][c] = {cls:'unc', tip:'AI không chắc: '+m.unc.join('; ')};
+      issues.push({lv:'unc', text:'Ô '+ref(it,r,c)+' "'+fmt(v)+'": AI không chắc chắn'+(m.unc.length?' ('+m.unc.join('; ')+')':''), cells:[[r,c]], fixes:(m.alts||[]).map(a=>({r,c,v:a,lab:'Dùng "'+fmt(a)+'"'}))}); }
+  }));
+  return {flags, issues, nOk, nBad, nDiff, nUnc, totRow};
+}
+// thử các giá trị thay thế (lần đọc 2 / gợi ý của AI) xem có làm phép tính khớp không
+function findFixes(it, x, diff){
+  const R = it.rows, out = [], alts = (r,c) => { const m = it.meta[r][c]; return [m.other, ...(m.alts||[])].filter(a=>isNum(a) && a!==R[r][c]); };
+  const exp = val(R[x.r][x.c]) - diff;
+  for(const a of alts(x.r,x.c)) if(Math.abs(val(a)-exp)<=tol(exp)) out.push({r:x.r,c:x.c,v:a,lab:'Sửa ô '+ref(it,x.r,x.c)+' thành '+fmt(a)+' → khớp'});
+  const cells = x.cells ? x.cells.map(r=>[r,x.c]) : x.hcols ? x.hcols.map(c=>[x.r,c]) : x.mul ? x.mul.map(c=>[x.r,c]) : [];
+  for(const [r,c] of cells) for(const a of alts(r,c)){
+    let ok;
+    if(x.mul){ const q = c===x.mul[0] ? val(a) : val(R[x.r][x.mul[0]]), p = c===x.mul[1] ? val(a) : val(R[x.r][x.mul[1]]); ok = Math.abs(q*p - val(R[x.r][x.c])) <= Math.max(1, Math.abs(q*p)*5e-4); }
+    else { const ne = exp + (val(a) - (val(R[r][c])||0)); ok = Math.abs(ne - val(R[x.r][x.c])) <= tol(ne); }
+    if(ok) out.push({r,c,v:a,lab:'Sửa ô '+ref(it,r,c)+' thành '+fmt(a)+' → khớp'});
+  }
+  return out.slice(0,3);
+}
+
+/* ---------- giao diện ---------- */
+function drawChips(){
+  $('#chips').innerHTML = items.map((it,i)=>`<div class="chip${i===act?' act':''}" data-i="${i}">
+    <img src="${it.data}" alt=""><div><div class="nm">${esc(it.name)}</div><small class="${it.st==='err'?'st-err':''}">${esc(it.st==='err'?'Lỗi':it.msg)}</small></div>
+    <button data-x="${i}" title="Bỏ ảnh này" aria-label="Bỏ ảnh">✕</button></div>`).join('');
+  upd();
+}
+function upd(){
+  const busy = items.some(x=>x.st==='busy');
+  $('#readAll').disabled = busy || !items.some(x=>x.st==='new'||x.st==='err');
+  $('#dl').disabled = !items.some(x=>x.rows);
+}
+function show(i){
+  act = i; sel = null; drawChips();
+  const it = items[i]; if(!it){ $('#work').hidden = true; return; }
+  $('#work').hidden = false; $('#big').src = it.data; $('#tname').textContent = it.name;
+  showStatus(); $('#result').hidden = !it.rows;
+  if(it.rows){
+    $('#ttl').value = it.title.join('\n'); $('#ftr').value = it.footer.join('\n'); $('#hdr').value = it.hdr;
+    $('#model').textContent = 'Đọc bằng ' + (it.model||'Gemini') + '.' ;
+    drawTable();
+  }
+}
+function showStatus(){
+  const it = items[act]; if(!it) return;
+  let h = '';
+  if(it.st==='busy') h = `<div class="msg">${esc(it.msg)}. Ảnh khó/bảng dài có thể mất 1–2 phút, đừng đóng trang.</div>`;
+  else if(it.st==='err') h = `<div class="msg err">${esc(it.msg)}</div>`;
+  else if(it.st==='new') h = `<div class="msg">Ảnh chưa đọc. Xoay cho thẳng nếu cần, rồi bấm “Đọc các ảnh chưa đọc”.</div>`;
+  if(it.rows && it.notes) h += `<div class="msg">Ghi chú của AI: ${esc(it.notes)}</div>`;
+  if(it.rows && it.dimNote) h += `<div class="msg err">${esc(it.dimNote)}</div>`;
+  $('#status').innerHTML = h;
+  $('#reread').disabled = it.st==='busy';
+}
+function drawTable(){
+  const it = items[act], R = it.rows, A = it.an = analyze(it), nC = (R[0]||[]).length;
+  let h = '<thead><tr><th class="rn"></th>' + [...Array(nC)].map((_,c)=>`<th>${colName(c)}</th>`).join('') + '</tr></thead><tbody>';
+  R.forEach((row,r)=>{
+    h += `<tr class="${A.totRow[r]?'tot':''}"><td class="rn">${r+1}</td>` + row.map((v,c)=>{
+      const f = A.flags[r][c], cls = [r<it.hdr?'h':'', isNum(v)?'n':'', f?f.cls:'', sel&&sel[0]===r&&sel[1]===c?'sel':''].join(' ');
+      return `<td contenteditable="true" data-r="${r}" data-c="${c}" class="${cls}"${f?` title="${esc(f.tip)}"`:''}>${esc(fmt(v))}</td>`;
+    }).join('') + '</tr>';
+  });
+  $('#tbl').innerHTML = h + '</tbody>';
+  const parts = [`✔ ${A.nOk} phép tính khớp`, `✖ ${A.nBad} chỗ không khớp`, `${A.nDiff} ô hai lần đọc khác nhau`, `${A.nUnc} ô AI không chắc`];
+  $('#sum').textContent = parts.join(' · ');
+  const ico = {bad:'✖',diff:'≠',unc:'?',info:'i'};
+  $('#issues').innerHTML = A.issues.length ? A.issues.map((x,k)=>`<div class="iss ${x.lv}" data-k="${k}"><span class="ic">${ico[x.lv]}</span><span>${esc(x.text)}</span>${(x.fixes||[]).map((f,j)=>`<button data-k="${k}" data-j="${j}">${esc(f.lab)}</button>`).join('')}</div>`).join('')
+    : '<div class="iss info"><span class="ic">✔</span><span>Không thấy chỗ nào cần xem lại. Vẫn nên liếc lại ảnh gốc một lượt trước khi dùng.</span></div>';
+}
+function focusCell(r,c){
+  const td = $(`#tbl td[data-r="${r}"][data-c="${c}"]`); if(!td) return;
+  td.scrollIntoView({block:'center', inline:'center', behavior:'smooth'}); td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash');
+}
+function setCell(r,c,v){
+  const it = items[act]; if(it.rows[r][c]===v) return false;
+  it.rows[r][c] = v; it.meta[r][c] = {done:true}; return true;
+}
+
+/* ---------- sự kiện ---------- */
+$('#drop').onclick = () => $('#file').click();
+$('#drop').onkeydown = e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('#file').click(); } };
+$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value=''; };
+['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.add('on')}));
+['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('on')}));
+$('#drop').addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
+document.addEventListener('paste', e => {
+  if(e.target.closest && e.target.closest('td,textarea,input')) return;
+  const fs = [...(e.clipboardData||{}).items||[]].filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean);
+  if(fs.length){ e.preventDefault(); addFiles(fs.map((f,i)=>new File([f], 'Anh-dan-'+(items.length+i+1)+'.png', {type:f.type}))); }
+});
+$('#chips').onclick = e => {
+  const x = e.target.closest('[data-x]');
+  if(x){ e.stopPropagation(); const i=+x.dataset.x; if(items[i].st==='busy') return; items.splice(i,1); show(Math.min(act, items.length-1)); return; }
+  const c = e.target.closest('.chip'); if(c) show(+c.dataset.i);
+};
+$('#readAll').onclick = readAll;
+$('#reread').onclick = () => { if(act>=0) readItem(act); };
+const rot = d => { const it = items[act]; if(!it || it.st==='busy') return;
+  if(it.rows && !confirmBox('Xoay ảnh sẽ cần đọc lại. Tiếp tục?')) return;
+  it.rot = (it.rot+d+360)%360; render(act); if(it.rows){ delete it.rows; it.st='new'; it.msg='Chưa đọc'; } show(act); };
+function confirmBox(t){ try{ return window.confirm(t); }catch(e){ return true; } }
+$('#rotL').onclick = () => rot(-90); $('#rotR').onclick = () => rot(90);
+$('#zoom').oninput = e => { $('#big').style.width = e.target.value+'%'; };
+$('#issues').onclick = e => {
+  const b = e.target.closest('button[data-j]'), it = items[act];
+  if(b){ const f = it.an.issues[+b.dataset.k].fixes[+b.dataset.j]; setCell(f.r,f.c,f.v); drawTable(); focusCell(f.r,f.c); return; }
+  const row = e.target.closest('.iss[data-k]'); if(!row) return;
+  const x = it.an.issues[+row.dataset.k]; if(x.cells[0]) focusCell(...x.cells[0]);
+};
+$('#tbl').addEventListener('focusin', e => { const td = e.target.closest('td[data-r]'); if(!td) return;
+  document.querySelectorAll('#tbl td.sel').forEach(t=>t.classList.remove('sel')); td.classList.add('sel'); sel = [+td.dataset.r, +td.dataset.c];
+  const it = items[act], v = it.rows[sel[0]][sel[1]]; td.textContent = fmt(v); });
+$('#tbl').addEventListener('focusout', e => { const td = e.target.closest('td[data-r]'); if(!td) return;
+  const r=+td.dataset.r, c=+td.dataset.c, nv = parseInput(td.textContent);
+  if(setCell(r,c,nv)){ const keep = document.querySelector('.tblbox').scrollTop; const nxt = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('td[data-r]');
+    const np = nxt ? [+nxt.dataset.r, +nxt.dataset.c] : null; drawTable(); document.querySelector('.tblbox').scrollTop = keep;
+    if(np){ const t = $(`#tbl td[data-r="${np[0]}"][data-c="${np[1]}"]`); if(t) t.focus(); } }
+  else td.textContent = fmt(nv); });
+$('#tbl').addEventListener('keydown', e => {
+  const td = e.target.closest('td[data-r]'); if(!td) return;
+  if(e.key==='Enter'){ e.preventDefault(); const n = $(`#tbl td[data-r="${+td.dataset.r+1}"][data-c="${td.dataset.c}"]`); n ? n.focus() : td.blur(); }
+  if(e.key==='Escape'){ const it=items[act]; td.textContent = fmt(it.rows[+td.dataset.r][+td.dataset.c]); td.blur(); }
+});
+$('#ttl').oninput = e => { items[act].title = e.target.value.split('\n').map(s=>s.trim()).filter(Boolean); };
+$('#ftr').oninput = e => { items[act].footer = e.target.value.split('\n').map(s=>s.trim()).filter(Boolean); };
+$('#hdr').onchange = e => { const it = items[act]; it.hdr = Math.max(0, Math.min(it.rows.length, parseInt(e.target.value,10)||0)); drawTable(); };
+document.querySelector('.tools').onclick = e => {
+  const op = e.target.dataset && e.target.dataset.op, it = items[act]; if(!op || !it || !it.rows) return;
+  const [r,c] = sel || [it.rows.length-1, (it.rows[0]||[]).length-1], n = (it.rows[0]||[]).length;
+  if(op==='rowB'){ it.rows.splice(r+1,0,Array(n).fill('')); it.meta.splice(r+1,0,Array(n).fill(0).map(()=>({}))); sel=[r+1,c]; }
+  if(op==='rowDel' && it.rows.length>1){ it.rows.splice(r,1); it.meta.splice(r,1); if(r<it.hdr) it.hdr--; sel=null; }
+  if(op==='colR'){ it.rows.forEach(x=>x.splice(c+1,0,'')); it.meta.forEach(x=>x.splice(c+1,0,{})); sel=[r,c+1]; }
+  if(op==='colDel' && n>1){ it.rows.forEach(x=>x.splice(c,1)); it.meta.forEach(x=>x.splice(c,1)); sel=null; }
+  $('#hdr').value = it.hdr; drawTable();
+};
+
+/* ---------- xuất Excel ---------- */
+$('#dl').onclick = async () => {
+  if(!window.ExcelJS){ alert0('Chưa tải xong thư viện Excel, thử lại sau vài giây.'); return; }
+  const wb = new ExcelJS.Workbook(), used = new Set(), paint = $('#paint').checked;
+  const FILL = {bad:'FFFFC7CE', diff:'FFFFE2BF', unc:'FFFFF4B0'};
+  for(const it of items){
+    if(!it.rows) continue;
+    const an = analyze(it);
+    let nm = it.name.replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,28).trim() || 'Sheet', k = 1, base = nm;
+    while(used.has(nm.toLowerCase())) nm = base.slice(0,25)+' ('+(++k)+')';
+    used.add(nm.toLowerCase());
+    const ws = wb.addWorksheet(nm), R = it.rows, nC = Math.max(1,(R[0]||[]).length), H = it.hdr;
+    const border = {top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}};
+    let y = 1;
+    it.title.forEach((t,i)=>{ const c = ws.getCell(y,1); c.value = t; c.font = {bold:true, size:i===0?13:11}; c.alignment = {horizontal:'center'}; if(nC>1) ws.mergeCells(y,1,y,nC); y++; });
+    if(it.title.length) y++;
+    const top = y;
+    R.forEach((row,r)=>{ row.forEach((v,c)=>{
+      const cell = ws.getCell(top+r, c+1);
+      if(isNum(v)){ cell.value = val(v); const d = (v.split('.')[1]||'').length; cell.numFmt = '#,##0' + (d ? '.'+'0'.repeat(Math.min(d,6)) : ''); }
+      else cell.value = v;
+      cell.border = border;
+      if(r<H){ cell.font = {bold:true}; cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true}; cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFE7ECE9'}}; }
+      else if(an.totRow[r]) cell.font = {bold:true};
+      const f = an.flags[r][c];
+      if(paint && f && FILL[f.cls]){ cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:FILL[f.cls]}}; cell.note = f.tip; }
+    }); });
+    // gộp ô tiêu đề cột
+    const done = new Set();
+    for(let r=0;r<H;r++) for(let c=0;c<nC;c++){
+      if(!R[r][c] || done.has(r+','+c)) continue;
+      let w = 1; while(c+w<nC && !R[r][c+w] && r+1<H && R[r+1][c+w]) w++;
+      if(w===1){ while(c+w<nC && !R[r][c+w] && R.slice(r+1,H).every(x=>!x[c+w])) { if(R.slice(r+1,H).some(x=>x[c])) break; w++; } }
+      let h = 1; if(w===1) while(r+h<H && !R[r+h][c]) h++;
+      if(w>1 || h>1){ try{ ws.mergeCells(top+r, c+1, top+r+h-1, c+w); for(let a=r;a<r+h;a++) for(let b=c;b<c+w;b++) done.add(a+','+b); }catch(e){} }
+    }
+    y = top + R.length + 1;
+    it.footer.forEach(t=>{ ws.getCell(y,1).value = t; y++; });
+    for(let c=0;c<nC;c++){ const L = Math.max(4, ...R.slice(H).map(r=>fmt(r[c]).length), ...R.slice(0,H).map(r=>Math.min(18,(r[c]||'').length))); ws.getColumn(c+1).width = Math.min(45, L+2); }
+    if(H) ws.views = [{state:'frozen', ySplit: top+H-1}];
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const first = items.find(x=>x.rows); a.download = (items.filter(x=>x.rows).length>1 ? 'Scan-nhieu-anh' : 'Scan-'+first.name) + '.xlsx';
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 2000);
+};
+
+/* chế độ thử: thêm #demo vào cuối link để xem giao diện với dữ liệu mẫu (không gọi AI) */
+if(location.hash==='#demo'){
+  const cv = document.createElement('canvas'); cv.width=600; cv.height=400; const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,600,400); g.fillStyle='#000'; g.font='20px sans-serif'; g.fillText('Ảnh mẫu',240,200);
+  const it = {id:++uid, name:'Mau-phieu-xuat', img:null, rot:0, st:'done', msg:'Đã đọc', data:cv.toDataURL('image/jpeg')};
+  load(it, {model:'demo', title:['CÔNG TY MẪU','PHIẾU XUẤT VẬT TƯ THÁNG 11/2026'], headerRowCount:1, notes:'',
+    rows:[['STT','Tên vật tư','ĐVT','Số lượng','Đơn giá','Thành tiền'],
+      ['I','Phân bón','','','','23950000'],['1','Urê','kg','1200','12500','15000000'],['2','Kali','kg','500','17900','8950000'],
+      ['II','Thuốc BVTV','','','','4380000'],['1','Thuốc A','chai','24','85000','2040000'],['2','Thuốc B','gói','130','18000','2430000'],
+      ['','Tổng cộng','','1854','','28330000']],
+    footer:['Người lập','Kế toán trưởng'], uncertain:[{row:6,col:3,alt:'180',reason:'chữ số 3 mờ, có thể là 8'}]},
+    {rows:[['STT','Tên vật tư','ĐVT','Số lượng','Đơn giá','Thành tiền'],
+      ['I','Phân bón','','','','23950000'],['1','Urê','kg','1200','12500','15000000'],['2','Kali','kg','500','17900','8950000'],
+      ['II','Thuốc BVTV','','','','4380000'],['1','Thuốc A','chai','24','85000','2040000'],['2','Thuốc B','gói','130','18000','2340000'],
+      ['','Tổng cộng','','1854','','28330000']], uncertain:[]});
+  items.push(it); show(0);
+}
+}
+</script>
+</body>
+</html>

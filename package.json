@@ -1,0 +1,6 @@
+{
+  "name": "scan-excel",
+  "private": true,
+  "description": "Chuyển ảnh scan/ảnh chụp bảng biểu sang Excel, kiểm tra cộng dọc/ngang",
+  "engines": { "node": "22.x" }
+}
